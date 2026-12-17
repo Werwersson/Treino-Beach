@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="Diário de Treino para registrar treinos de musculação e acompanhar a evolução das cargas.">
+  <meta name="theme-color" content="#ff6b35" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e1013" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Diário de Treino">
+
+  <title>Diário de Treino</title>
+
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="./css/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header id="app-header" class="app-header"></header>
+
+    <main id="app-main" class="app-main" aria-live="polite"></main>
+
+    <div id="rest-timer-host" class="rest-timer-host is-hidden"></div>
+
+    <nav class="bottom-nav" aria-label="Navegação principal">
+      <button type="button" class="bottom-nav-btn is-active" data-tab="treinar" aria-current="page">
+        <svg viewBox="0 0 24 24" aria-hidden="true" class="nav-icon">
+          <path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+        </svg>
+        <span>Treinar</span>
+      </button>
+
+      <button type="button" class="bottom-nav-btn" data-tab="historico">
+        <svg viewBox="0 0 24 24" aria-hidden="true" class="nav-icon">
+          <path d="M4 7h16M4 12h16M4 17h10" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+        </svg>
+        <span>Histórico</span>
+      </button>
+
+      <button type="button" class="bottom-nav-btn" data-tab="evolucao">
+        <svg viewBox="0 0 24 24" aria-hidden="true" class="nav-icon">
+          <path d="M4 18V6M4 18h16M7 14l4-4 3 3 5-6" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>Evolução</span>
+      </button>
+
+      <button type="button" class="bottom-nav-btn" data-tab="backup">
+        <svg viewBox="0 0 24 24" aria-hidden="true" class="nav-icon">
+          <path d="M12 3v11m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>Backup</span>
+      </button>
+    </nav>
+  </div>
+
+  <div id="auth-modal-host" class="modal-host is-hidden"></div>
+  <div id="add-exercise-modal-host" class="modal-host is-hidden"></div>
+  <div id="choice-modal-host" class="modal-host is-hidden"></div>
+  <div id="toast-host" class="toast-banner" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
