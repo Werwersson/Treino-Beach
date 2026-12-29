@@ -884,7 +884,11 @@ export function renderRestTimer(container, timerState, handlers) {
 }
 
 // Modal de Login / Cadastro / Esqueci minha senha / Nova senha
-export function renderAuthModal(container, { open, mode, loading, errorMsg, infoMsg }, handlers) {
+export function renderAuthModal(
+  container,
+  { open, mode, loading, errorMsg, infoMsg, rememberedEmail = '', rememberEmail = true },
+  handlers
+) {
   clearEl(container);
   if (!open) {
     container.classList.add('is-hidden');
@@ -893,27 +897,39 @@ export function renderAuthModal(container, { open, mode, loading, errorMsg, info
   container.classList.remove('is-hidden');
 
   const emailInput = el('input', {
+    id: 'auth-email',
+    name: 'email',
     type: 'email',
     className: 'input-control',
     placeholder: 'seu@email.com',
-    autocomplete: 'email',
+    autocomplete: mode === 'signin' ? 'username' : 'email',
+    value: mode !== 'recovery' ? rememberedEmail : '',
     required: true,
   });
 
   const passwordInput = el('input', {
+    id: 'auth-password',
+    name: 'password',
     type: 'password',
     className: 'input-control',
     placeholder: 'Mínimo de 6 caracteres',
-    autocomplete: mode === 'signup' ? 'new-password' : 'current-password',
+    autocomplete: mode === 'signup' || mode === 'recovery' ? 'new-password' : 'current-password',
     required: true,
   });
 
   const confirmInput = el('input', {
+    id: 'auth-confirm-password',
+    name: 'confirmPassword',
     type: 'password',
     className: 'input-control',
     placeholder: 'Repita a senha',
     autocomplete: 'new-password',
     required: true,
+  });
+
+  const rememberCheck = el('input', {
+    type: 'checkbox',
+    checked: Boolean(rememberEmail),
   });
 
   let title = 'Entrar na sua conta';
@@ -954,9 +970,20 @@ export function renderAuthModal(container, { open, mode, loading, errorMsg, info
       )
     );
   }
+  if (mode !== 'recovery') {
+    formFields.push(
+      el('label', { className: 'checkbox-field' },
+        rememberCheck,
+        el('span', { text: 'Lembrar meu e-mail neste aparelho' })
+      )
+    );
+  }
 
   const form = el('form', {
     className: 'modal-form',
+    method: 'post',
+    action: '#',
+    autocomplete: 'on',
     onSubmit: (e) => {
       e.preventDefault();
       handlers.onSubmit({
@@ -964,6 +991,7 @@ export function renderAuthModal(container, { open, mode, loading, errorMsg, info
         email: emailInput.value,
         password: passwordInput.value,
         confirmPassword: confirmInput.value,
+        rememberEmail: rememberCheck.checked,
       });
     },
   },

@@ -11,7 +11,10 @@ import {
   softDeleteWorkoutLocal,
   markAllActiveWorkoutsPending,
   getOwnerUserId,
+  getOwnerEmail,
   setOwnerInfo,
+  getRememberedEmail,
+  setRememberedEmail,
   clearAllWorkoutData,
   importWorkoutsMerge,
   exportBackupPayload,
@@ -109,6 +112,8 @@ const appState = {
     loading: false,
     errorMsg: '',
     infoMsg: '',
+    rememberedEmail: '',
+    rememberEmail: true,
   },
   addExModal: {
     open: false,
@@ -614,12 +619,15 @@ function handleImportBackupFile(file, onDone) {
 
 // --- Modais ---
 function openAuthModal(mode = 'signin') {
+  const savedEmail = getRememberedEmail() || getOwnerEmail() || '';
   appState.authModal = {
     open: true,
     mode,
     loading: false,
     errorMsg: '',
     infoMsg: '',
+    rememberedEmail: savedEmail,
+    rememberEmail: true,
   };
   renderAuthModalView();
 }
@@ -662,9 +670,13 @@ function closeChoiceModal() {
   renderChoiceModal(dom.choiceModalHost, appState.choiceModal);
 }
 
-async function handleAuthSubmit({ mode, email, password, confirmPassword }) {
+async function handleAuthSubmit({ mode, email, password, confirmPassword, rememberEmail = true }) {
   appState.authModal.errorMsg = '';
   appState.authModal.infoMsg = '';
+  if (mode !== 'recovery') {
+    appState.authModal.rememberedEmail = email.trim();
+    appState.authModal.rememberEmail = Boolean(rememberEmail);
+  }
 
   if (mode !== 'recovery' && !email.trim()) {
     appState.authModal.errorMsg = 'Informe seu e-mail.';
@@ -690,10 +702,12 @@ async function handleAuthSubmit({ mode, email, password, confirmPassword }) {
   try {
     if (mode === 'signin') {
       await signInWithEmail(email, password);
+      setRememberedEmail(rememberEmail ? email : '');
       closeAuthModal();
       showToast('Login realizado com sucesso!', 'success');
     } else if (mode === 'signup') {
       const data = await signUpWithEmail(email, password);
+      setRememberedEmail(rememberEmail ? email : '');
       if (data?.session) {
         closeAuthModal();
         showToast('Conta criada e conectada!', 'success');
@@ -705,6 +719,7 @@ async function handleAuthSubmit({ mode, email, password, confirmPassword }) {
       }
     } else if (mode === 'reset') {
       await sendPasswordReset(email);
+      setRememberedEmail(rememberEmail ? email : '');
       appState.authModal.loading = false;
       appState.authModal.infoMsg =
         'Enviamos um link de recuperação para o seu e-mail, se a conta existir.';

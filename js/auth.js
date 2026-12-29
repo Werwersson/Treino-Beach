@@ -40,6 +40,8 @@ export async function initAuth({ onAuthChange, onSessionExpired, onPasswordRecov
     authSubscription.unsubscribe();
   }
 
+  let initialDelivered = false;
+
   const { data: subData } = client.auth.onAuthStateChange((event, session) => {
     const prevUser = currentUser;
     currentUser = session?.user || null;
@@ -47,6 +49,11 @@ export async function initAuth({ onAuthChange, onSessionExpired, onPasswordRecov
     if (event === 'PASSWORD_RECOVERY') {
       if (onPasswordRecovery) onPasswordRecovery();
       return;
+    }
+
+    if (event === 'INITIAL_SESSION') {
+      if (initialDelivered) return;
+      initialDelivered = true;
     }
 
     if (event === 'SIGNED_OUT') {
@@ -66,7 +73,8 @@ export async function initAuth({ onAuthChange, onSessionExpired, onPasswordRecov
 
   authSubscription = subData?.subscription || null;
 
-  if (onAuthChange) {
+  if (!initialDelivered && onAuthChange) {
+    initialDelivered = true;
     onAuthChange(currentUser, 'INITIAL_SESSION');
   }
 

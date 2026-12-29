@@ -9,6 +9,7 @@ const KEYS = {
   LAST_SYNC_AT: `${PREFIX}last_sync_at`,
   OWNER_USER_ID: `${PREFIX}owner_user_id`,
   OWNER_EMAIL: `${PREFIX}owner_email`,
+  REMEMBERED_EMAIL: `${PREFIX}remembered_email`,
   DRAFT: `${PREFIX}draft`,
 };
 
@@ -247,6 +248,27 @@ export function setOwnerInfo(userId, email) {
       localStorage.setItem(KEYS.OWNER_EMAIL, email);
     } else {
       localStorage.removeItem(KEYS.OWNER_EMAIL);
+    }
+  } catch {
+    // Sem efeito
+  }
+}
+
+export function getRememberedEmail() {
+  try {
+    return localStorage.getItem(KEYS.REMEMBERED_EMAIL) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setRememberedEmail(email) {
+  try {
+    const clean = typeof email === 'string' ? email.trim() : '';
+    if (clean) {
+      localStorage.setItem(KEYS.REMEMBERED_EMAIL, clean);
+    } else {
+      localStorage.removeItem(KEYS.REMEMBERED_EMAIL);
     }
   } catch {
     // Sem efeito
