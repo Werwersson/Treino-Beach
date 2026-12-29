@@ -10,6 +10,7 @@ const KEYS = {
   OWNER_USER_ID: `${PREFIX}owner_user_id`,
   OWNER_EMAIL: `${PREFIX}owner_email`,
   REMEMBERED_EMAIL: `${PREFIX}remembered_email`,
+  CYCLE_START_DATE: `${PREFIX}cycle_start_date`,
   DRAFT: `${PREFIX}draft`,
 };
 
@@ -269,6 +270,27 @@ export function setRememberedEmail(email) {
       localStorage.setItem(KEYS.REMEMBERED_EMAIL, clean);
     } else {
       localStorage.removeItem(KEYS.REMEMBERED_EMAIL);
+    }
+  } catch {
+    // Sem efeito
+  }
+}
+
+export function getCycleStartDate() {
+  try {
+    return localStorage.getItem(KEYS.CYCLE_START_DATE) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setCycleStartDate(isoDate) {
+  try {
+    const clean = typeof isoDate === 'string' ? isoDate.trim().slice(0, 10) : '';
+    if (clean) {
+      localStorage.setItem(KEYS.CYCLE_START_DATE, clean);
+    } else {
+      localStorage.removeItem(KEYS.CYCLE_START_DATE);
     }
   } catch {
     // Sem efeito

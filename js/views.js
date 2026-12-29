@@ -150,24 +150,47 @@ function formatLastPerformanceText(perf) {
 export function renderTrainView(container, state, handlers) {
   clearEl(container);
 
-  const { selectedTpl, selectedWeek = 1, selectedDate, exercises, workouts } = state;
+  const { selectedTpl, selectedWeek = 1, selectedDate, exercises, workouts, editingWorkout = null } = state;
   const tplObj = getTemplateById(selectedTpl);
   const weekNum = [1, 2, 3, 4].includes(Number(selectedWeek)) ? Number(selectedWeek) : 1;
   const weekInfo = getCycleWeekInfo(weekNum);
+  const isEditing = Boolean(editingWorkout);
+
+  // Banner de edição quando editando um treino salvo do histórico
+  if (isEditing) {
+    container.appendChild(
+      el('section', { className: 'card backup-card' },
+        el('div', { className: 'history-card-top', style: 'margin-bottom: 0;' },
+          el('div', { className: 'history-badge-group' },
+            el('span', { className: 'tpl-badge', text: 'Editando treino salvo' }),
+            el('span', { className: 'history-date', text: formatDateBR(editingWorkout.date) })
+          ),
+          el('button', {
+            type: 'button',
+            className: 'btn btn-secondary',
+            text: 'Cancelar',
+            onClick: handlers.onCancelEdit,
+          })
+        )
+      )
+    );
+  }
 
   // Chips de ficha + chips de semana + seletor de data
-  const chipsRow = el('div', { className: 'chips-row', role: 'tablist', 'aria-label': 'Fichas de treino' },
-    TEMPLATES.map((t) =>
-      el('button', {
-        type: 'button',
-        className: `chip-btn ${t.id === selectedTpl ? 'is-active' : ''}`,
-        text: t.chipLabel,
-        onClick: () => handlers.onSelectTemplate(t.id),
-      })
-    )
-  );
+  const chipsRow = !isEditing
+    ? el('div', { className: 'chips-row', role: 'tablist', 'aria-label': 'Fichas de treino' },
+        TEMPLATES.map((t) =>
+          el('button', {
+            type: 'button',
+            className: `chip-btn ${t.id === selectedTpl ? 'is-active' : ''}`,
+            text: t.chipLabel,
+            onClick: () => handlers.onSelectTemplate(t.id),
+          })
+        )
+      )
+    : null;
 
-  const weekChipsRow = selectedTpl !== 'Livre'
+  const weekChipsRow = !isEditing && selectedTpl !== 'Livre'
     ? el('div', { className: 'chips-row', role: 'tablist', 'aria-label': 'Semana do ciclo' },
         CYCLE_WEEKS.map((w) =>
           el('button', {
@@ -195,7 +218,7 @@ export function renderTrainView(container, state, handlers) {
     )
   );
 
-  const cycleNote = selectedTpl !== 'Livre'
+  const cycleNote = !isEditing && selectedTpl !== 'Livre'
     ? el('div', {
         className: 'exercise-last-perf',
         text: `~60 min · ${weekInfo.summary} Qua, sáb e dom: descanso ou beach tennis.`,
@@ -208,7 +231,7 @@ export function renderTrainView(container, state, handlers) {
   // Lista de exercícios
   const listWrap = el('div', { className: 'exercise-list' });
 
-  if (tplObj.warmup && exercises.length > 0) {
+  if (!isEditing && tplObj.warmup && exercises.length > 0) {
     listWrap.appendChild(
       el('section', { className: 'card' },
         el('div', { className: 'history-ex-name', text: 'Aquecimento' }),
@@ -325,7 +348,7 @@ export function renderTrainView(container, state, handlers) {
     listWrap.appendChild(card);
   });
 
-  if (tplObj.cooldown && exercises.length > 0) {
+  if (!isEditing && tplObj.cooldown && exercises.length > 0) {
     listWrap.appendChild(
       el('section', { className: 'card' },
         el('div', { className: 'history-ex-name', text: 'Volta à calma' }),
@@ -347,7 +370,7 @@ export function renderTrainView(container, state, handlers) {
     el('button', {
       type: 'button',
       className: 'btn btn-primary btn-save-workout btn-full',
-      text: 'Salvar treino',
+      text: isEditing ? 'Salvar alterações' : 'Salvar treino',
       onClick: handlers.onSaveWorkout,
     })
   );
@@ -398,12 +421,21 @@ export function renderHistoryView(container, { workouts, confirmDeleteId }, hand
         el('span', { className: 'tpl-badge', text: getTemplateLabel(w.tpl) }),
         el('span', { className: 'history-date', text: dateLabel })
       ),
-      el('button', {
-        type: 'button',
-        className: `btn btn-delete-confirm ${isConfirming ? 'is-confirming' : ''}`,
-        text: isConfirming ? 'Confirmar?' : 'Apagar',
-        onClick: () => handlers.onRequestDelete(w.id),
-      })
+      el('div', { className: 'history-badge-group' },
+        el('button', {
+          type: 'button',
+          className: 'icon-text-btn',
+          text: 'Editar',
+          'aria-label': `Editar treino de ${formatDateBR(w.date)}`,
+          onClick: () => handlers.onRequestEdit && handlers.onRequestEdit(w.id),
+        }),
+        el('button', {
+          type: 'button',
+          className: `btn btn-delete-confirm ${isConfirming ? 'is-confirming' : ''}`,
+          text: isConfirming ? 'Confirmar?' : 'Apagar',
+          onClick: () => handlers.onRequestDelete(w.id),
+        })
+      )
     );
 
     const exRows = el('div', { className: 'history-exercises' },
@@ -438,7 +470,7 @@ export function renderHistoryView(container, { workouts, confirmDeleteId }, hand
 }
 
 // Aba 3: Evolução (gráfico SVG feito à mão)
-export function renderEvolutionView(container, { workouts, selectedExercise }, handlers) {
+export function renderEvolutionView(container, { workouts, selectedExercise, selectedMetric = 'max' }, handlers) {
   clearEl(container);
 
   const exerciseNames = getAllExerciseNames(workouts);
@@ -446,6 +478,7 @@ export function renderEvolutionView(container, { workouts, selectedExercise }, h
     selectedExercise && exerciseNames.includes(selectedExercise)
       ? selectedExercise
       : exerciseNames[0] || '';
+  const metric = selectedMetric === 'volume' ? 'volume' : 'max';
 
   const header = el('div', { className: 'section-header' },
     el('h2', { className: 'section-title', text: 'Evolução das cargas' })
@@ -462,9 +495,30 @@ export function renderEvolutionView(container, { workouts, selectedExercise }, h
     )
   );
 
+  const metricChips = el('div', {
+    className: 'chips-row',
+    role: 'tablist',
+    'aria-label': 'Métrica de evolução',
+    style: 'margin-top: 10px; padding-bottom: 0;',
+  },
+    el('button', {
+      type: 'button',
+      className: `chip-btn ${metric === 'max' ? 'is-active' : ''}`,
+      text: 'Maior carga / marca',
+      onClick: () => handlers.onSelectMetric && handlers.onSelectMetric('max'),
+    }),
+    el('button', {
+      type: 'button',
+      className: `chip-btn ${metric === 'volume' ? 'is-active' : ''}`,
+      text: 'Volume total',
+      onClick: () => handlers.onSelectMetric && handlers.onSelectMetric('volume'),
+    })
+  );
+
   const selectorCard = el('div', { className: 'card selector-card' },
     el('label', { className: 'field-label', text: 'Exercício' }),
-    selectEl
+    selectEl,
+    metricChips
   );
   container.appendChild(selectorCard);
 
@@ -482,10 +536,21 @@ export function renderEvolutionView(container, { workouts, selectedExercise }, h
 
     const maxKg = Math.max(...match.sets.map((s) => Number(s.kg) || 0));
     const maxReps = Math.max(...match.sets.map((s) => Number(s.reps) || 0));
+    const volumeKg = match.sets.reduce((acc, s) => {
+      const kg = Number(s.kg) || 0;
+      const reps = Number(s.reps) || 0;
+      if (kg > 0 && reps > 0) return acc + kg * reps;
+      if (kg > 0) return acc + kg;
+      return acc;
+    }, 0);
+    const volumeReps = match.sets.reduce((acc, s) => acc + (Number(s.reps) || 0), 0);
+
     pointsAll.push({
       date: w.date,
       maxKg,
       maxReps,
+      volumeKg,
+      volumeReps,
       isTime: Boolean(match.isTime),
     });
   }
@@ -507,7 +572,10 @@ export function renderEvolutionView(container, { workouts, selectedExercise }, h
   const unit = hasWeight ? 'kg' : (pointsAll.some((p) => p.isTime) ? 's' : 'reps');
   const seriesAll = pointsAll.map((p) => ({
     date: p.date,
-    value: hasWeight ? p.maxKg : p.maxReps,
+    value:
+      metric === 'volume'
+        ? (hasWeight ? p.volumeKg : p.volumeReps)
+        : (hasWeight ? p.maxKg : p.maxReps),
   }));
 
   // Recorde histórico geral e últimos 12 treinos para o gráfico
@@ -517,6 +585,11 @@ export function renderEvolutionView(container, { workouts, selectedExercise }, h
   const delta = latest - firstOverall;
   const deltaPrefix = delta > 0 ? '+' : '';
   const deltaText = `${deltaPrefix}${formatNumberBR(delta)} ${unit}`;
+  const latestLabel = metric === 'volume' ? 'Último volume' : (hasWeight ? 'Última carga' : 'Última marca');
+  const chartTitle =
+    metric === 'volume'
+      ? `Volume total por treino (${unit}, últimos 12)`
+      : (hasWeight ? 'Maior carga por treino (últimos 12)' : `Maior marca por treino (${unit})`);
 
   const kpis = el('div', { className: 'evo-kpi-grid' },
     el('div', { className: 'card evo-kpi' },
@@ -524,7 +597,7 @@ export function renderEvolutionView(container, { workouts, selectedExercise }, h
       el('span', { className: 'evo-kpi-value', text: `${formatNumberBR(record)} ${unit}` })
     ),
     el('div', { className: 'card evo-kpi' },
-      el('span', { className: 'evo-kpi-label', text: 'Última carga' }),
+      el('span', { className: 'evo-kpi-label', text: latestLabel }),
       el('span', { className: 'evo-kpi-value', text: `${formatNumberBR(latest)} ${unit}` })
     ),
     el('div', { className: 'card evo-kpi' },
@@ -542,7 +615,7 @@ export function renderEvolutionView(container, { workouts, selectedExercise }, h
     el('div', { className: 'chart-title-row' },
       el('span', {
         className: 'chart-title',
-        text: hasWeight ? 'Maior carga por treino (últimos 12)' : `Maior marca por treino (${unit})`,
+        text: chartTitle,
       })
     ),
     buildEvolutionSVG(last12, unit)
@@ -553,13 +626,6 @@ export function renderEvolutionView(container, { workouts, selectedExercise }, h
 function buildEvolutionSVG(points, unit) {
   const W = 360;
   const H = 200;
-  const padL = 42;
-  const padR = 18;
-  const padT = 22;
-  const padB = 34;
-  const plotW = W - padL - padR;
-  const plotH = H - padT - padB;
-
   const values = points.map((p) => p.value);
   let minV = Math.min(...values);
   let maxV = Math.max(...values);
@@ -572,6 +638,13 @@ function buildEvolutionSVG(points, unit) {
     minV = Math.max(0, minV - spread * 0.15);
     maxV = maxV + spread * 0.15;
   }
+
+  const padL = maxV >= 1000 ? 52 : 42;
+  const padR = 18;
+  const padT = 22;
+  const padB = 34;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
 
   const getX = (i) => {
     if (points.length === 1) return padL + plotW / 2;

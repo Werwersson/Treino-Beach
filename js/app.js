@@ -2,11 +2,15 @@
 
 import {
   buildFormExercisesFromTemplate,
+  buildFormExercisesFromSavedWorkout,
+  computeCycleWeek,
+  getCycleStartDateForWeek,
   getDefaultTemplateForDate,
   getAllExerciseNames,
 } from './data.js';
 import {
   getWorkouts,
+  getWorkoutById,
   saveWorkoutLocal,
   softDeleteWorkoutLocal,
   markAllActiveWorkoutsPending,
@@ -15,6 +19,8 @@ import {
   setOwnerInfo,
   getRememberedEmail,
   setRememberedEmail,
+  getCycleStartDate,
+  setCycleStartDate,
   clearAllWorkoutData,
   importWorkoutsMerge,
   exportBackupPayload,
@@ -54,6 +60,7 @@ import {
 import {
   generateUUID,
   todayISO,
+  getMondayOfCurrentWeekISO,
   parseWeightInput,
   parseRepsInput,
   validateAndSanitizeBackup,
@@ -85,25 +92,40 @@ function hasFilledSets(exercises) {
   );
 }
 
+let savedCycleStart = getCycleStartDate();
+if (!savedCycleStart) {
+  savedCycleStart = getMondayOfCurrentWeekISO();
+  setCycleStartDate(savedCycleStart);
+}
+const suggestedWeek = computeCycleWeek(savedCycleStart);
+
 const initialTpl = getDefaultTemplateForDate(new Date());
 const savedDraft = getDraft();
-const initialSelectedTpl = savedDraft?.tpl || initialTpl;
-const initialWeek = [1, 2, 3, 4].includes(Number(savedDraft?.week)) ? Number(savedDraft.week) : 1;
 const draftHasProgress = hasFilledSets(savedDraft?.exercises);
+const draftEditingWorkout = savedDraft?.editingWorkout?.id ? savedDraft.editingWorkout : null;
+const resumeDraft = draftHasProgress || Boolean(draftEditingWorkout);
+
+const initialSelectedTpl = resumeDraft && savedDraft?.tpl ? savedDraft.tpl : initialTpl;
+const initialWeek =
+  resumeDraft && [1, 2, 3, 4].includes(Number(savedDraft?.week))
+    ? Number(savedDraft.week)
+    : suggestedWeek;
 
 const appState = {
   activeTab: 'treinar',
   selectedTpl: initialSelectedTpl,
   selectedWeek: initialWeek,
-  selectedDate: savedDraft?.date || todayISO(),
+  selectedDate: resumeDraft && savedDraft?.date ? savedDraft.date : todayISO(),
+  editingWorkout: draftEditingWorkout,
   exercises:
-    draftHasProgress && Array.isArray(savedDraft?.exercises) && savedDraft.exercises.length > 0
+    resumeDraft && Array.isArray(savedDraft?.exercises) && savedDraft.exercises.length > 0
       ? savedDraft.exercises
       : buildFormExercisesFromTemplate(initialSelectedTpl, initialWeek),
   workouts: getWorkouts(false),
   confirmDeleteId: null,
   confirmDeleteTimeout: null,
   selectedEvoExercise: '',
+  selectedEvoMetric: 'max',
   user: null,
   syncState: getSyncState(),
   authModal: {
@@ -151,6 +173,7 @@ function persistDraft() {
     tpl: appState.selectedTpl,
     week: appState.selectedWeek,
     date: appState.selectedDate,
+    editingWorkout: appState.editingWorkout,
     exercises: appState.exercises,
   });
 }
@@ -185,12 +208,14 @@ function renderMainTab() {
         selectedTpl: appState.selectedTpl,
         selectedWeek: appState.selectedWeek,
         selectedDate: appState.selectedDate,
+        editingWorkout: appState.editingWorkout,
         exercises: appState.exercises,
         workouts: appState.workouts,
       },
       {
         onSelectTemplate: handleSelectTemplate,
         onSelectWeek: handleSelectWeek,
+        onCancelEdit: handleCancelEdit,
         onChangeDate: (val) => {
           appState.selectedDate = val || todayISO();
           persistDraft();
@@ -220,6 +245,7 @@ function renderMainTab() {
       },
       {
         onGoToTrain: () => switchTab('treinar'),
+        onRequestEdit: handleRequestEdit,
         onRequestDelete: handleRequestDelete,
       }
     );
@@ -233,10 +259,15 @@ function renderMainTab() {
       {
         workouts: appState.workouts,
         selectedExercise: appState.selectedEvoExercise,
+        selectedMetric: appState.selectedEvoMetric,
       },
       {
         onSelectExercise: (name) => {
           appState.selectedEvoExercise = name;
+          renderMainTab();
+        },
+        onSelectMetric: (metric) => {
+          appState.selectedEvoMetric = metric === 'volume' ? 'volume' : 'max';
           renderMainTab();
         },
       }
@@ -273,6 +304,7 @@ function switchTab(tabName) {
 
 // --- Ações da aba Treinar ---
 function handleSelectTemplate(tplId) {
+  if (appState.editingWorkout) return;
   appState.selectedTpl = tplId;
   appState.exercises = buildFormExercisesFromTemplate(tplId, appState.selectedWeek);
   persistDraft();
@@ -280,8 +312,10 @@ function handleSelectTemplate(tplId) {
 }
 
 function handleSelectWeek(week) {
+  if (appState.editingWorkout) return;
   const weekNum = [1, 2, 3, 4].includes(Number(week)) ? Number(week) : 1;
   appState.selectedWeek = weekNum;
+  setCycleStartDate(getCycleStartDateForWeek(weekNum));
 
   if (!hasFilledSets(appState.exercises)) {
     appState.exercises = buildFormExercisesFromTemplate(appState.selectedTpl, weekNum);
@@ -405,12 +439,13 @@ function handleSaveWorkout() {
   }
 
   const nowIso = new Date().toISOString();
+  const isEditing = Boolean(appState.editingWorkout);
   const workout = {
-    id: generateUUID(),
+    id: isEditing ? appState.editingWorkout.id : generateUUID(),
     date: appState.selectedDate || todayISO(),
     tpl: appState.selectedTpl || 'Livre',
     data: filledExercises,
-    created_at: nowIso,
+    created_at: isEditing ? appState.editingWorkout.created_at : nowIso,
     updated_at: nowIso,
     deleted_at: null,
   };
@@ -419,11 +454,17 @@ function handleSaveWorkout() {
     saveWorkoutLocal(workout, { markPending: true });
     clearDraft();
     stopRestTimer();
+    appState.editingWorkout = null;
+    if (isEditing) {
+      appState.selectedTpl = getDefaultTemplateForDate(new Date());
+      appState.selectedWeek = computeCycleWeek(getCycleStartDate() || getMondayOfCurrentWeekISO());
+      appState.activeTab = 'historico';
+    }
     appState.exercises = buildFormExercisesFromTemplate(appState.selectedTpl, appState.selectedWeek);
     appState.selectedDate = todayISO();
     refreshWorkoutsFromStorage();
     renderAll();
-    showToast('Treino salvo com sucesso!', 'success');
+    showToast(isEditing ? 'Treino atualizado com sucesso!' : 'Treino salvo com sucesso!', 'success');
 
     if (appState.user) {
       syncNow({ user: appState.user });
@@ -525,7 +566,67 @@ function renderRestTimerView() {
   });
 }
 
-// --- Histórico (exclusão com confirmação em dois toques) ---
+// --- Histórico (edição e exclusão com confirmação em dois toques) ---
+function loadWorkoutForEdit(workout) {
+  stopRestTimer();
+  appState.editingWorkout = {
+    id: workout.id,
+    created_at: workout.created_at,
+    date: workout.date,
+  };
+  appState.selectedTpl = workout.tpl || 'Livre';
+  appState.selectedDate = workout.date || todayISO();
+  appState.exercises = buildFormExercisesFromSavedWorkout(workout.data);
+  persistDraft();
+  switchTab('treinar');
+}
+
+function handleRequestEdit(workoutId) {
+  const workout = getWorkoutById(workoutId);
+  if (!workout || workout.deleted_at) {
+    showToast('Treino não encontrado para edição.', 'error');
+    return;
+  }
+
+  if (!appState.editingWorkout && hasFilledSets(appState.exercises)) {
+    openChoiceModal({
+      title: 'Treino em andamento',
+      message: 'Você já preencheu séries na aba Treinar. Deseja substituí-las para editar este treino salvo?',
+      buttons: [
+        {
+          label: 'Editar treino salvo',
+          variant: 'btn-primary',
+          onClick: () => {
+            closeChoiceModal();
+            loadWorkoutForEdit(workout);
+          },
+        },
+        {
+          label: 'Cancelar',
+          variant: 'btn-secondary',
+          onClick: closeChoiceModal,
+        },
+      ],
+    });
+    return;
+  }
+
+  loadWorkoutForEdit(workout);
+}
+
+function handleCancelEdit() {
+  if (!appState.editingWorkout) return;
+  appState.editingWorkout = null;
+  clearDraft();
+  stopRestTimer();
+  appState.selectedTpl = getDefaultTemplateForDate(new Date());
+  appState.selectedWeek = computeCycleWeek(getCycleStartDate() || getMondayOfCurrentWeekISO());
+  appState.selectedDate = todayISO();
+  appState.exercises = buildFormExercisesFromTemplate(appState.selectedTpl, appState.selectedWeek);
+  switchTab('historico');
+  showToast('Edição cancelada.', 'info');
+}
+
 function handleRequestDelete(workoutId) {
   if (appState.confirmDeleteId !== workoutId) {
     appState.confirmDeleteId = workoutId;
@@ -541,6 +642,11 @@ function handleRequestDelete(workoutId) {
   if (appState.confirmDeleteTimeout) clearTimeout(appState.confirmDeleteTimeout);
   appState.confirmDeleteId = null;
   softDeleteWorkoutLocal(workoutId, { markPending: true });
+  if (appState.editingWorkout?.id === workoutId) {
+    appState.editingWorkout = null;
+    clearDraft();
+    appState.exercises = buildFormExercisesFromTemplate(appState.selectedTpl, appState.selectedWeek);
+  }
   refreshWorkoutsFromStorage();
   renderAll();
   showToast('Treino apagado.', 'info');

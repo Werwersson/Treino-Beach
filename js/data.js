@@ -1,5 +1,7 @@
 // Fichas de treino iniciais e utilitários de catálogo de exercícios
 
+import { getMondayOfCurrentWeekISO, parseISODateLocal, dateToLocalISO } from './utils.js';
+
 export const CYCLE_WEEKS = [
   { week: 1, chipLabel: 'Sem 1 · Base', summary: 'Semana 1 (Base): adaptação técnica, controle e estabilidade.' },
   { week: 2, chipLabel: 'Sem 2 · +Vol', summary: 'Semana 2 (Progressão): aumento de repetições/tempo e volume.' },
@@ -499,6 +501,28 @@ export function getCycleWeekInfo(week = 1) {
   return CYCLE_WEEKS.find((w) => w.week === num) || CYCLE_WEEKS[0];
 }
 
+export function computeCycleWeek(cycleStartISO, refDate = new Date()) {
+  const startDt = parseISODateLocal(cycleStartISO);
+  if (!startDt) return 1;
+  const startMondayISO = getMondayOfCurrentWeekISO(startDt);
+  const refMondayISO = getMondayOfCurrentWeekISO(refDate);
+  const startMonday = parseISODateLocal(startMondayISO);
+  const refMonday = parseISODateLocal(refMondayISO);
+  if (!startMonday || !refMonday) return 1;
+  const diffDays = Math.round((refMonday.getTime() - startMonday.getTime()) / 86400000);
+  if (diffDays <= 0) return 1;
+  const weeksElapsed = Math.floor(diffDays / 7);
+  return (weeksElapsed % 4) + 1;
+}
+
+export function getCycleStartDateForWeek(week = 1, refDate = new Date()) {
+  const weekNum = [1, 2, 3, 4].includes(Number(week)) ? Number(week) : 1;
+  const refMondayISO = getMondayOfCurrentWeekISO(refDate);
+  const dt = parseISODateLocal(refMondayISO) || new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate());
+  dt.setDate(dt.getDate() - (weekNum - 1) * 7);
+  return dateToLocalISO(dt);
+}
+
 // Seleciona automaticamente: seg A, ter B, qui C, sex D; demais dias A
 export function getDefaultTemplateForDate(date = new Date()) {
   const day = date.getDay(); // 0=dom, 1=seg, 2=ter, 3=qua, 4=qui, 5=sex, 6=sab
@@ -531,6 +555,37 @@ export function buildFormExercisesFromTemplate(tplId, week = 1) {
         kg: '',
         reps: '',
         done: false,
+      })),
+    };
+  });
+}
+
+// Cria estado editável a partir de um treino já salvo no histórico
+export function buildFormExercisesFromSavedWorkout(savedExercises = []) {
+  const metaByName = new Map();
+  for (const tpl of TEMPLATES) {
+    for (const ex of tpl.exercises) {
+      const key = ex.name.trim().toLowerCase();
+      if (!metaByName.has(key)) metaByName.set(key, ex);
+    }
+  }
+
+  return savedExercises.map((ex) => {
+    const name = String(ex?.name || '').trim();
+    const meta = metaByName.get(name.toLowerCase());
+    const rawSets = Array.isArray(ex?.sets) && ex.sets.length > 0 ? ex.sets : [{ kg: 0, reps: 0, done: false }];
+    return {
+      name,
+      target: ex?.target || '',
+      rest: Number(ex?.rest) || 0,
+      isTime: Boolean(ex?.isTime),
+      effort: meta?.effort || '',
+      tip: meta?.tip || '',
+      alt: meta?.alt || '',
+      sets: rawSets.map((s) => ({
+        kg: Number(s?.kg) > 0 ? String(s.kg) : '',
+        reps: Number(s?.reps) > 0 ? String(s.reps) : '',
+        done: Boolean(s?.done),
       })),
     };
   });
