@@ -1,6 +1,6 @@
 // Service Worker do Diário de Treino — suporte offline e cache de app shell, CDN e fontes
 
-const CACHE_NAME = 'diario-treino-v1';
+const CACHE_NAME = 'diario-treino-v2';
 
 const APP_SHELL = [
   './',

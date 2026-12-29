@@ -69,16 +69,34 @@ const dom = {
   toastHost: document.getElementById('toast-host'),
 };
 
+function hasFilledSets(exercises) {
+  if (!Array.isArray(exercises)) return false;
+  return exercises.some((ex) =>
+    Array.isArray(ex?.sets) &&
+    ex.sets.some(
+      (s) =>
+        Boolean(s?.done) ||
+        String(s?.kg ?? '').trim() !== '' ||
+        String(s?.reps ?? '').trim() !== ''
+    )
+  );
+}
+
 const initialTpl = getDefaultTemplateForDate(new Date());
 const savedDraft = getDraft();
+const initialSelectedTpl = savedDraft?.tpl || initialTpl;
+const initialWeek = [1, 2, 3, 4].includes(Number(savedDraft?.week)) ? Number(savedDraft.week) : 1;
+const draftHasProgress = hasFilledSets(savedDraft?.exercises);
 
 const appState = {
   activeTab: 'treinar',
-  selectedTpl: savedDraft?.tpl || initialTpl,
+  selectedTpl: initialSelectedTpl,
+  selectedWeek: initialWeek,
   selectedDate: savedDraft?.date || todayISO(),
-  exercises: Array.isArray(savedDraft?.exercises) && savedDraft.exercises.length > 0
-    ? savedDraft.exercises
-    : buildFormExercisesFromTemplate(initialTpl),
+  exercises:
+    draftHasProgress && Array.isArray(savedDraft?.exercises) && savedDraft.exercises.length > 0
+      ? savedDraft.exercises
+      : buildFormExercisesFromTemplate(initialSelectedTpl, initialWeek),
   workouts: getWorkouts(false),
   confirmDeleteId: null,
   confirmDeleteTimeout: null,
@@ -126,6 +144,7 @@ function showToast(message, variant = 'info') {
 function persistDraft() {
   saveDraft({
     tpl: appState.selectedTpl,
+    week: appState.selectedWeek,
     date: appState.selectedDate,
     exercises: appState.exercises,
   });
@@ -159,12 +178,14 @@ function renderMainTab() {
       dom.main,
       {
         selectedTpl: appState.selectedTpl,
+        selectedWeek: appState.selectedWeek,
         selectedDate: appState.selectedDate,
         exercises: appState.exercises,
         workouts: appState.workouts,
       },
       {
         onSelectTemplate: handleSelectTemplate,
+        onSelectWeek: handleSelectWeek,
         onChangeDate: (val) => {
           appState.selectedDate = val || todayISO();
           persistDraft();
@@ -248,7 +269,34 @@ function switchTab(tabName) {
 // --- Ações da aba Treinar ---
 function handleSelectTemplate(tplId) {
   appState.selectedTpl = tplId;
-  appState.exercises = buildFormExercisesFromTemplate(tplId);
+  appState.exercises = buildFormExercisesFromTemplate(tplId, appState.selectedWeek);
+  persistDraft();
+  renderMainTab();
+}
+
+function handleSelectWeek(week) {
+  const weekNum = [1, 2, 3, 4].includes(Number(week)) ? Number(week) : 1;
+  appState.selectedWeek = weekNum;
+
+  if (!hasFilledSets(appState.exercises)) {
+    appState.exercises = buildFormExercisesFromTemplate(appState.selectedTpl, weekNum);
+  } else {
+    const updatedTplExercises = buildFormExercisesFromTemplate(appState.selectedTpl, weekNum);
+    const byName = new Map(updatedTplExercises.map((ex) => [ex.name.trim().toLowerCase(), ex]));
+    appState.exercises = appState.exercises.map((ex) => {
+      const tplEx = byName.get(String(ex.name || '').trim().toLowerCase());
+      if (!tplEx) return ex;
+      return {
+        ...ex,
+        target: tplEx.target,
+        rest: tplEx.rest,
+        effort: tplEx.effort,
+        tip: tplEx.tip,
+        alt: tplEx.alt,
+      };
+    });
+  }
+
   persistDraft();
   renderMainTab();
 }
@@ -366,7 +414,7 @@ function handleSaveWorkout() {
     saveWorkoutLocal(workout, { markPending: true });
     clearDraft();
     stopRestTimer();
-    appState.exercises = buildFormExercisesFromTemplate(appState.selectedTpl);
+    appState.exercises = buildFormExercisesFromTemplate(appState.selectedTpl, appState.selectedWeek);
     appState.selectedDate = todayISO();
     refreshWorkoutsFromStorage();
     renderAll();
@@ -755,7 +803,7 @@ function handleRequestSignOut() {
           await unsubscribeRealtime();
           await signOutUser();
           clearAllWorkoutData();
-          appState.exercises = buildFormExercisesFromTemplate(appState.selectedTpl);
+          appState.exercises = buildFormExercisesFromTemplate(appState.selectedTpl, appState.selectedWeek);
           refreshWorkoutsFromStorage();
           renderAll();
           showToast('Você saiu da conta e os dados locais foram apagados.', 'info');

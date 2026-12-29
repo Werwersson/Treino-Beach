@@ -2,8 +2,10 @@
 
 import {
   TEMPLATES,
+  CYCLE_WEEKS,
   getTemplateById,
   getTemplateLabel,
+  getCycleWeekInfo,
   getAllExerciseNames,
 } from './data.js';
 import {
@@ -148,10 +150,12 @@ function formatLastPerformanceText(perf) {
 export function renderTrainView(container, state, handlers) {
   clearEl(container);
 
-  const { selectedTpl, selectedDate, exercises, workouts } = state;
+  const { selectedTpl, selectedWeek = 1, selectedDate, exercises, workouts } = state;
   const tplObj = getTemplateById(selectedTpl);
+  const weekNum = [1, 2, 3, 4].includes(Number(selectedWeek)) ? Number(selectedWeek) : 1;
+  const weekInfo = getCycleWeekInfo(weekNum);
 
-  // Chips de ficha + seletor de data
+  // Chips de ficha + chips de semana + seletor de data
   const chipsRow = el('div', { className: 'chips-row', role: 'tablist', 'aria-label': 'Fichas de treino' },
     TEMPLATES.map((t) =>
       el('button', {
@@ -162,6 +166,19 @@ export function renderTrainView(container, state, handlers) {
       })
     )
   );
+
+  const weekChipsRow = selectedTpl !== 'Livre'
+    ? el('div', { className: 'chips-row', role: 'tablist', 'aria-label': 'Semana do ciclo' },
+        CYCLE_WEEKS.map((w) =>
+          el('button', {
+            type: 'button',
+            className: `chip-btn ${w.week === weekNum ? 'is-active' : ''}`,
+            text: w.chipLabel,
+            onClick: () => handlers.onSelectWeek && handlers.onSelectWeek(w.week),
+          })
+        )
+      )
+    : null;
 
   const dateRow = el('div', { className: 'train-meta-row' },
     el('div', { className: 'train-tpl-heading' },
@@ -178,11 +195,27 @@ export function renderTrainView(container, state, handlers) {
     )
   );
 
-  const topCard = el('section', { className: 'train-controls' }, chipsRow, dateRow);
+  const cycleNote = selectedTpl !== 'Livre'
+    ? el('div', {
+        className: 'exercise-last-perf',
+        text: `~60 min · ${weekInfo.summary} Qua, sáb e dom: descanso ou beach tennis.`,
+      })
+    : null;
+
+  const topCard = el('section', { className: 'train-controls' }, chipsRow, weekChipsRow, dateRow, cycleNote);
   container.appendChild(topCard);
 
   // Lista de exercícios
   const listWrap = el('div', { className: 'exercise-list' });
+
+  if (tplObj.warmup && exercises.length > 0) {
+    listWrap.appendChild(
+      el('section', { className: 'card' },
+        el('div', { className: 'history-ex-name', text: 'Aquecimento' }),
+        el('div', { className: 'exercise-last-perf', text: tplObj.warmup.replace(/^Aquecimento\s*:\s*/i, '') })
+      )
+    );
+  }
 
   if (exercises.length === 0) {
     listWrap.appendChild(
@@ -197,14 +230,17 @@ export function renderTrainView(container, state, handlers) {
 
   exercises.forEach((ex, exIdx) => {
     const restText = ex.rest > 0 ? `descanso ${ex.rest} s` : 'sem descanso';
-    const metaText = ex.target ? `${ex.target} · ${restText}` : restText;
+    const effortText = ex.effort ? `esforço ${ex.effort}/10` : '';
+    const metaText = [ex.target, restText, effortText].filter(Boolean).join(' · ');
     const lastPerf = findLastPerformance(ex.name, workouts);
 
     const cardHeader = el('div', { className: 'exercise-card-header' },
       el('div', { className: 'exercise-title-group' },
         el('h3', { className: 'exercise-name', text: ex.name }),
         el('div', { className: 'exercise-meta-badge', text: metaText }),
-        el('div', { className: 'exercise-last-perf', text: formatLastPerformanceText(lastPerf) })
+        el('div', { className: 'exercise-last-perf', text: formatLastPerformanceText(lastPerf) }),
+        ex.tip ? el('div', { className: 'exercise-last-perf', text: `Dica: ${ex.tip}` }) : null,
+        ex.alt ? el('div', { className: 'exercise-last-perf', text: `Alternativa: ${ex.alt}` }) : null
       ),
       el('button', {
         type: 'button',
@@ -288,6 +324,15 @@ export function renderTrainView(container, state, handlers) {
 
     listWrap.appendChild(card);
   });
+
+  if (tplObj.cooldown && exercises.length > 0) {
+    listWrap.appendChild(
+      el('section', { className: 'card' },
+        el('div', { className: 'history-ex-name', text: 'Volta à calma' }),
+        el('div', { className: 'exercise-last-perf', text: tplObj.cooldown.replace(/^Volta à calma\s*:\s*/i, '') })
+      )
+    );
+  }
 
   container.appendChild(listWrap);
 
